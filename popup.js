@@ -1,0 +1,731 @@
+document.addEventListener('DOMContentLoaded', function () {
+  initializePopup();
+});
+
+const TARGET_HOST = 'satu.kemenkeu.go.id';
+const SERVICE_BASE_URL = 'https://service.kemenkeu.go.id/nadine-nanas/gateway/grid';
+const MANUAL_TOKEN_KEY = 'manualToken';
+const DEFAULT_HEADERS = {
+  Accept: 'application/json, text/plain, */*',
+  'Accept-Language': 'en-US,en;q=0.9,id;q=0.8',
+  Connection: 'keep-alive',
+  'Content-Type': 'application/json',
+  DNT: '1',
+  Origin: 'https://satu.kemenkeu.go.id',
+  Referer: 'https://satu.kemenkeu.go.id/',
+  'Sec-Fetch-Dest': 'empty',
+  'Sec-Fetch-Mode': 'cors',
+  'Sec-Fetch-Site': 'same-site',
+  'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0',
+  roleId: '5',
+  'sec-ch-ua': '"Chromium";v="134", "Not:A-Brand";v="24", "Microsoft Edge";v="134"',
+  'sec-ch-ua-mobile': '?0',
+  'sec-ch-ua-platform': '"macOS"',
+  unitId: '12558'
+};
+
+function initializePopup() {
+  updateStatus('Inisialisasi...');
+  loadSettings();
+  attachEventListeners();
+  setExtensionVersion();
+  initializeHeaderTabs();
+
+  // Check if current tab is on correct URL
+  checkCurrentTab();
+}
+
+function initializeHeaderTabs() {
+  const configTab = document.getElementById('tab-config');
+  const exitConfigButton = document.getElementById('exit-config-btn');
+  const mainPage = document.getElementById('main-page');
+  const configPage = document.getElementById('config-page');
+
+  if (!configTab || !exitConfigButton || !mainPage || !configPage) {
+    return;
+  }
+
+  const setActiveTab = (isConfig) => {
+    configTab.classList.toggle('active', isConfig);
+    mainPage.classList.toggle('hidden', isConfig);
+    configPage.classList.toggle('hidden', !isConfig);
+  };
+
+  configTab.addEventListener('click', () => setActiveTab(true));
+  exitConfigButton.addEventListener('click', () => setActiveTab(false));
+  setActiveTab(false);
+}
+
+function setExtensionVersion() {
+  const versionElement = document.getElementById('extension-version');
+  if (!versionElement) {
+    return;
+  }
+
+  try {
+    const manifest = chrome.runtime.getManifest();
+    versionElement.textContent = manifest?.version || '0.0.0';
+  } catch (error) {
+    console.error('Failed to read manifest version:', error);
+    versionElement.textContent = '0.0.0';
+  }
+}
+
+// Check current tab URL and show appropriate message
+async function checkCurrentTab() {
+  try {
+    const tab = await getActiveTab();
+
+    if (!tab || !tab.url) {
+      updateStatus('Tidak ada tab peramban yang aktif');
+      hideAll();
+      return;
+    }
+
+    const url = new URL(tab.url);
+    const isTargetPage = url.hostname === TARGET_HOST && url.pathname.includes('/nadine') && url.pathname.includes('/mejaku');
+
+    if (!isTargetPage) {
+      updateStatus('Salah alamat');
+      setTokenAvailability(false);
+      hideAll();
+      showWrongInfo();
+    } else {
+      autoFetchToken();
+    }
+  } catch (error) {
+    console.error('Error checking tab:', error);
+    updateStatus('Galat mengecek tab');
+    hideAll();
+  }
+}
+
+// Hide all feature sections and buttons
+function hideAll() {
+  const elements = [
+    'status-section', // Extension Status section
+    'auth-section', // Auth Status section  
+    'options-section', // Options section  
+    'actions-section',  // Action buttons section
+  ];
+
+  elements.forEach(id => {
+    const element = document.getElementById(id);
+    if (element) {
+      element.style.display = 'none';
+    }
+  });
+}
+
+// Show informational content about page requirements
+function showWrongInfo() {
+  const main = document.querySelector('main');
+  if (!main) return;
+
+  // Create info section
+  let infoSection = document.getElementById('page-info');
+  if (!infoSection) {
+    infoSection = document.createElement('div');
+    infoSection.id = 'page-info';
+    infoSection.className = 'page-info-section';
+    infoSection.innerHTML = `
+            <div class="info-content">
+                <h3>� Monmaap! Salah alamat!</h3>
+                <p>Ekstensi ini cuman bisa berjalan di aplikasi keren:</p>
+                <div class="target-url">
+                    <strong>Nadine Numero Uno</strong>
+                    <span class="mini-emoji">✨</span>
+                </div>
+                <div class="help-section">
+                    <h4>Bingung? Sama:</h4>
+                    <ul>
+                        <li>Pastiin udah masuk Nadine</li>
+                        <li>Pastiin alamatnya /mejaku</li>
+                    </ul>
+                </div>
+                <div class="fun-section">
+                    <ul>
+                        <li>Ngarsip kok dikit-dikit, pake ini bisa banyak sekaligus!</li>
+                        <li>Ditinggal nyeruput kopi bentar udah beres</li>
+                    </ul>
+                </div>
+                <div class="mascot-section">
+                    <p>"Andine, Pasangannya Nadine"</p>
+                    <p><small>mencari laman yang pas...</small></p>
+                </div>
+            </div>
+        `;
+    main.appendChild(infoSection);
+  }
+}
+
+// Show page warning with styling
+function showPageWarning() {
+  const statusText = document.getElementById('status-text');
+  const tokenStatus = document.getElementById('status-token');
+
+  if (statusText) {
+    statusText.style.color = '#ff9800';
+    statusText.style.fontWeight = 'bold';
+  }
+
+  if (tokenStatus) {
+    tokenStatus.style.color = '#ff9800';
+    tokenStatus.style.fontWeight = 'bold';
+  }
+}
+
+// Auto-fetch token when popup opens
+async function autoFetchToken() {
+  try {
+    setTokenAvailability(false);
+    const { token, source } = await getTokenWithSource();
+    if (token) {
+      setTokenAvailability(true, token);
+      setTokenSourceLabel(source);
+      updateStatus('Menunggu arahan...');
+      hideButton('token-btn');
+    } else {
+      setTokenAvailability(false);
+      setTokenSourceLabel('-');
+      updateStatus('Perlu Token');
+    }
+  } catch (error) {
+    console.error('Auto token fetch error:', error);
+    setTokenAvailability(false);
+    setTokenSourceLabel('-');
+  }
+}
+
+// Toggle show and hide button
+async function hideButton(buttonId) {
+  const element = document.getElementById(buttonId);
+  if (element) {
+    element.style.display = 'none';
+  }
+}
+
+async function getActiveTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tab;
+}
+
+function buildAuthHeaders(token) {
+  return {
+    ...DEFAULT_HEADERS,
+    Authorization: `Bearer ${token}`
+  };
+}
+
+// Token extraction from active tab
+async function getTokenFromPage() {
+  try {
+    const tab = await getActiveTab();
+    if (!tab || !tab.id) {
+      return null;
+    }
+
+    // Execute script in the page to get token
+    const results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: function () {
+        // Try to get token from sessionStorage key "0-eperf2"
+        const eperfData = sessionStorage.getItem('0-eperf2');
+        if (eperfData) {
+          try {
+            const parsedData = JSON.parse(eperfData);
+            if (parsedData.authzData) {
+              return parsedData.authzData.trim().replace('Bearer ', '');
+            }
+          } catch (error) {
+            console.error('Error parsing sessionStorage data:', error);
+            return null;
+          }
+        }
+
+        // Fallback to localStorage
+        let token = localStorage.getItem('token') || localStorage.getItem('accessToken');
+        if (token) {
+          return token.trim().replace('Bearer ', '');
+        }
+
+        // Fallback to cookies
+        const cookies = document.cookie.split(';');
+        for (const cookie of cookies) {
+          const [name, value] = cookie.trim().split('=');
+          if (name === 'token' || name === 'accessToken') {
+            return decodeURIComponent(value);
+          }
+        }
+
+        return null;
+      }
+    });
+
+    return results[0]?.result;
+  } catch (error) {
+    console.error('Error getting token from page:', error);
+    return null;
+  }
+}
+
+// Get options from form
+function getOptions() {
+  return {
+    limit: parseInt(document.getElementById('limit-field').value) || 10,
+    jenis: document.getElementById('jenis-field').value || 'disposisi',
+    status: document.getElementById('status-field').value || 'all',
+    urgensi: document.getElementById('urgensi-field').value || '',
+    latest: document.getElementById('latest-field').value || 'true',
+    startDate: (document.getElementById('start-date-field').value || '').trim(),
+    endDate: (document.getElementById('end-date-field').value || '').trim()
+  };
+}
+
+function normalizeDateInput(value) {
+  if (!value) {
+    return '';
+  }
+
+  const match = value.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (!match) {
+    return '';
+  }
+
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return '';
+  }
+
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+async function getIdsFromPopup(actionRead) {
+  const options = getOptions();
+  const token = await resolveToken();
+  if (!token) {
+    throw new Error('No authentication token found');
+  }
+
+  // ubah status menjadi unread jika actionRead true, untuk mengambil yang belum dibaca
+  if (actionRead) {
+    options.status = 'unread';
+  }
+
+  const url = `${SERVICE_BASE_URL}/mejaku/${options.jenis}`;
+
+  const params = new URLSearchParams({
+    "limit": options.limit.toString(),
+    "offset": "0",
+    "latest": options.latest,
+    "tagNd": "",
+    "read": options.status === 'all' ? '' : options.status,
+    "urgensi": options.urgensi === 'all' ? '' : options.urgensi,
+    "general": "",
+    "startDate": normalizeDateInput(options.startDate),
+    "endDate": normalizeDateInput(options.endDate),
+    "tenggat": "",
+    "perihal": "",
+    "noNd": "",
+    "ndId": "",
+    "unitPengirim": ""
+  });
+
+  const headers = buildAuthHeaders(token);
+
+  try {
+    const response = await fetch(`${url}?${params}`, {
+      method: 'GET',
+      headers: headers
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const fullData = await response.json();
+
+    if ("Data" in fullData) {
+      const sourceData = fullData["Data"].filter(item => "NdId" in item && "Id" in item);
+      const mappedData = sourceData.map(item => ({
+        "NdId": item["NdId"],
+        "Id": item["Id"]
+      }));
+      return mappedData;
+    } else {
+      throw new Error("'Data' field not found in API response");
+    }
+  } catch (error) {
+    console.error('Error making request:', error);
+    return [];
+  }
+}
+
+async function archiveDispositionsFromPopup(data) {
+  const token = await resolveToken();
+  if (!token) {
+    throw new Error('No authentication token found');
+  }
+
+  const url = `${SERVICE_BASE_URL}/Disposisi/Arsipkan`;
+  const headers = buildAuthHeaders(token);
+
+  const payload = {
+    "Alasan": "",
+    "Tags": [],
+    "Ids": data
+  };
+
+  try {
+    const response = await fetch(url, {
+      method: 'PATCH',
+      headers: headers,
+      body: JSON.stringify(payload)
+    });
+
+    console.log(`Archive Status Code: ${response.status}`);
+
+    if (response.ok) {
+      const result = await response.json();
+      console.log('Archive Response:', result);
+      return true;
+    } else {
+      console.error('Archive failed:', response.statusText);
+      return false;
+    }
+  } catch (error) {
+    console.error('Error archiving dispositions:', error);
+    return false;
+  }
+}
+
+async function readDispositionsFromPopup(data) {
+  const token = await resolveToken();
+  if (!token) {
+    throw new Error('No authentication token found');
+  }
+
+  const baseUrl = `${SERVICE_BASE_URL}/disposisi/read`;
+  const headers = buildAuthHeaders(token);
+
+  let successCount = 0;
+
+  try {
+    for (const item of data) {
+      const url = `${baseUrl}/${item['Id']}/${item['NdId']}`;
+
+      const response = await fetch(url, {
+        method: 'PATCH',
+        headers: headers
+      });
+
+      console.log(`Read Status Code: ${response.status}`);
+
+      if (response.ok) {
+        const result = await response.json();
+        console.log('Read Response:', result);
+        successCount++;
+      } else {
+        console.error(`Failed to read item ${item['Id']}:`, response.statusText);
+      }
+    }
+
+    console.log(`Successfully read ${successCount}/${data.length} dispositions`);
+    return successCount === data.length;
+  } catch (error) {
+    console.error('Error reading dispositions:', error);
+    return false;
+  }
+}
+
+function updateStatus(message) {
+  const statusText = document.getElementById('status-text');
+  if (statusText) {
+    statusText.textContent = message;
+  }
+}
+
+function updateTokenStatus(message) {
+  if (!message) {
+    setTokenAvailability(false);
+    return;
+  }
+
+  if (message.toLowerCase().startsWith('token')) {
+    const token = message.replace(/^token:?\s*/i, '').replace(/\.{3}$/, '').trim();
+    setTokenAvailability(Boolean(token), token);
+    return;
+  }
+
+  setTokenAvailability(false);
+}
+
+function setTokenAvailability(isAvailable, token = '') {
+  const statusToken = document.getElementById('status-token');
+  if (!statusToken) {
+    return;
+  }
+
+  statusToken.textContent = isAvailable ? 'Tersedia' : 'Tidak tersedia';
+
+  if (isAvailable && token) {
+    const tokenSuffix = token.slice(-8);
+    statusToken.dataset.tooltip = `...${tokenSuffix}`;
+    statusToken.classList.add('has-token');
+  } else {
+    delete statusToken.dataset.tooltip;
+    statusToken.classList.remove('has-token');
+  }
+}
+
+function loadSettings() {
+  chrome.storage.sync.get(['limit', 'jenis', 'status', 'urgensi', 'latest', 'startDate', 'endDate', MANUAL_TOKEN_KEY], function (result) {
+    document.getElementById('limit-field').value = result.limit || 10;
+    document.getElementById('jenis-field').value = result.jenis || 'disposisi';
+    document.getElementById('status-field').value = result.status || 'all';
+    document.getElementById('urgensi-field').value = result.urgensi || '';
+    document.getElementById('latest-field').value = result.latest || 'true';
+    document.getElementById('start-date-field').value = result.startDate || '';
+    document.getElementById('end-date-field').value = result.endDate || '';
+    document.getElementById('manual-token-field').value = result[MANUAL_TOKEN_KEY] || '';
+    const hasManualToken = Boolean(result[MANUAL_TOKEN_KEY]);
+    setTokenAvailability(hasManualToken, result[MANUAL_TOKEN_KEY] || '');
+    setTokenSourceLabel(hasManualToken ? 'Manual' : '-');
+  });
+}
+
+function attachEventListeners() {
+  // Options event listeners
+  document.getElementById('limit-field').addEventListener('change', function (e) {
+    saveSetting('limit', parseInt(e.target.value));
+  });
+
+  document.getElementById('jenis-field').addEventListener('change', function (e) {
+    saveSetting('jenis', e.target.value);
+  });
+
+  document.getElementById('status-field').addEventListener('change', function (e) {
+    saveSetting('status', e.target.value);
+  });
+
+  document.getElementById('urgensi-field').addEventListener('change', function (e) {
+    saveSetting('urgensi', e.target.value);
+  });
+
+  document.getElementById('latest-field').addEventListener('change', function (e) {
+    saveSetting('latest', e.target.value);
+  });
+
+  document.getElementById('start-date-field').addEventListener('change', function (e) {
+    saveSetting('startDate', e.target.value.trim());
+  });
+
+  document.getElementById('end-date-field').addEventListener('change', function (e) {
+    saveSetting('endDate', e.target.value.trim());
+  });
+
+  document.getElementById('save-token-btn').addEventListener('click', function () {
+    const tokenValue = document.getElementById('manual-token-field').value.trim();
+    if (tokenValue) {
+      saveSetting(MANUAL_TOKEN_KEY, tokenValue);
+      setTokenAvailability(true, tokenValue);
+      setTokenSourceLabel('Manual');
+      updateStatus('Manual token saved');
+    } else {
+      updateStatus('Manual token is empty');
+    }
+  });
+
+  document.getElementById('clear-token-btn').addEventListener('click', function () {
+    document.getElementById('manual-token-field').value = '';
+    saveSetting(MANUAL_TOKEN_KEY, '');
+    setTokenAvailability(false);
+    setTokenSourceLabel('-');
+    updateStatus('Manual token cleared');
+  });
+
+  // Action buttons
+  document.getElementById('token-btn').addEventListener('click', async function () {
+    updateStatus('Getting Token...');
+    setTokenAvailability(false);
+    console.log('Manual token button clicked');
+
+    try {
+      const token = await getTokenFromPage();
+      if (token) {
+        setTokenAvailability(true, token);
+        setTokenSourceLabel('Otomatis');
+        updateStatus('Ready');
+      } else {
+        setTokenAvailability(false);
+        setTokenSourceLabel('-');
+        updateStatus('Ready');
+      }
+    } catch (error) {
+      console.error('Manual token error:', error);
+      setTokenAvailability(false);
+      setTokenSourceLabel('-');
+      updateStatus('Ready');
+    }
+  });
+
+  document.getElementById('archive-btn').addEventListener('click', async function () {
+    updateStatus('Archiving...');
+    console.log('Archive button clicked');
+
+    try {
+      const ids = await getIdsFromPopup();
+      if (ids.length > 0) {
+        console.log(`Found ${ids.length} dispositions to archive`);
+        const success = await archiveDispositionsFromPopup(ids);
+        if (success) {
+          updateStatus(`Berhasil mengarsipkan ${ids.length} disposisi/amplop`);
+          // setTimeout(() => chrome.tabs.reload(), 2000);
+        } else {
+          updateStatus('Gagal mengarsipkan disposisi/amplop');
+        }
+      } else {
+        updateStatus('Tidak ada data');
+      }
+    } catch (error) {
+      console.error('Archive error:', error);
+      updateStatus('Galat: ' + error.message);
+    }
+  });
+
+  document.getElementById('read-btn').addEventListener('click', async function () {
+    updateStatus('Reading...');
+    console.log('Read button clicked');
+
+    try {
+      const ids = await getIdsFromPopup();
+      if (ids.length > 0) {
+        console.log(`Found ${ids.length} dispositions to read`);
+        const success = await readDispositionsFromPopup(ids);
+        if (success) {
+          updateStatus(`Berhasil membaca ${ids.length} disposisi/amplop`);
+          // setTimeout(() => chrome.tabs.reload(), 2000);
+        } else {
+          updateStatus('Gagal membaca disposisi/amplop');
+        }
+      } else {
+        updateStatus('Tidak ada data');
+      }
+    } catch (error) {
+      console.error('Read error:', error);
+      updateStatus('Galat: ' + error.message);
+    }
+  });
+
+  document.getElementById('refresh-btn').addEventListener('click', function () {
+    chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
+      chrome.tabs.reload(tabs[0].id);
+    });
+  });
+
+  document.getElementById('check-id-btn').addEventListener('click', async function () {
+    updateStatus('Memeriksa data...');
+    console.log('Check id button clicked');
+
+    try {
+      const ids = await getIdsFromPopup();
+      toggleActionButtons(ids.length > 0);
+      if (ids.length > 0) {
+        console.log(`Found ${ids.length} dispositions to read`);
+        updateStatus(`Terdapat ${ids.length} disposisi/amplop`);
+      } else {
+        updateStatus('Tidak ada data');
+      }
+    } catch (error) {
+      console.error('Check error:', error);
+      updateStatus('Galat: ' + error.message);
+    }
+  });
+}
+
+function toggleActionButtons(hasData) {
+  const archiveButton = document.getElementById('archive-btn');
+  const readButton = document.getElementById('read-btn');
+
+  if (archiveButton) {
+    archiveButton.classList.toggle('hidden', !hasData);
+  }
+
+  // if (readButton) {
+  //   readButton.classList.toggle('hidden', !hasData);
+  // }
+}
+
+async function getStoredManualToken() {
+  const result = await chrome.storage.sync.get([MANUAL_TOKEN_KEY]);
+  return result[MANUAL_TOKEN_KEY] || '';
+}
+
+async function getTokenWithSource() {
+  const manualToken = await getStoredManualToken();
+  if (manualToken) {
+    return { token: manualToken.trim().replace('Bearer ', ''), source: 'Manual' };
+  }
+
+  const autoToken = await getTokenFromPage();
+  if (autoToken) {
+    return { token: autoToken, source: 'Otomatis' };
+  }
+
+  return { token: '', source: '-' };
+}
+
+async function resolveToken() {
+  const manualToken = await getStoredManualToken();
+  if (manualToken) {
+    return manualToken.trim().replace('Bearer ', '');
+  }
+  return getTokenFromPage();
+}
+
+function setTokenSourceLabel(source) {
+  const tokenSource = document.getElementById('token-source');
+  if (!tokenSource) {
+    return;
+  }
+  tokenSource.textContent = `Sumber: ${source}`;
+}
+
+function saveSetting(key, value) {
+  chrome.storage.sync.set({ [key]: value }, function () {
+    console.log(`Saved ${key}: ${value}`);
+  });
+}
+
+function notifyContentScript(feature, enabled) {
+  chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
+    chrome.tabs.sendMessage(tabs[0].id, {
+      type: 'featureToggle',
+      feature: feature,
+      enabled: enabled
+    }, function (response) {
+      if (chrome.runtime.lastError) {
+        console.log('Error sending message:', chrome.runtime.lastError);
+      } else {
+        updateStatus(`${feature} ${enabled ? 'enabled' : 'disabled'}`);
+      }
+    });
+  });
+}
+
+
+// Listen for messages from content script
+chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
+  console.log("Popup received message:", request);
+
+  if (request.type === 'updateStatus') {
+    updateStatus(request.message);
+  } else if (request.type === 'updateTokenStatus') {
+    console.log("receive from content script:", request.message);
+    updateTokenStatus(request.message);
+  }
+  sendResponse({ status: 'received' });
+});
