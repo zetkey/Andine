@@ -342,7 +342,10 @@ async function getIdsFromPopup(actionRead) {
       headers: headers
     });
 
-    if (!response.ok) {
+    if (response && !response.ok) {
+      if (response.status === 401 || response.status === 403) {
+        updateStatus('Akses ditolak (401/403). Token tidak valid/expired. Ambil token ulang atau isi manual token.');
+      }
       throw new Error(`HTTP error! status: ${response.status}`);
     }
 
@@ -360,7 +363,7 @@ async function getIdsFromPopup(actionRead) {
     }
   } catch (error) {
     console.error('Error making request:', error);
-    return [];
+    throw error;
   }
 }
 
