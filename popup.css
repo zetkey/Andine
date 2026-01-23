@@ -67,7 +67,7 @@ header h1 {
 main {
     flex: 1;
     padding: 12px;
-    overflow: hidden;
+    overflow: visible;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -240,6 +240,85 @@ main {
     margin-right: 8px;
 }
 
+.option-item .multi-select {
+    position: relative;
+    width: 160px;
+}
+
+.multi-select-trigger {
+    width: 100%;
+    padding: 4px 8px;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    font-size: 10px;
+    background: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.multi-select-trigger:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.multi-select-placeholder {
+    color: #9ca3af;
+}
+
+.multi-select-caret {
+    font-size: 10px;
+    color: #6b7280;
+}
+
+.multi-select-dropdown {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    width: 100%;
+    max-height: 140px;
+    overflow-y: auto;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    box-shadow: 0 10px 20px rgba(15, 23, 42, 0.12);
+    padding: 6px;
+    z-index: 20;
+}
+
+.multi-select.open .multi-select-dropdown {
+    top: auto;
+    bottom: calc(100% + 4px);
+}
+
+.multi-select-option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    font-size: 10px;
+    color: #374151;
+    cursor: pointer;
+}
+
+.multi-select-option:hover {
+    background: #f3f4f6;
+}
+
+.multi-select-option input[type="checkbox"] {
+    margin: 0;
+}
+
+.multi-select-empty {
+    padding: 6px;
+    font-size: 10px;
+    color: #9ca3af;
+}
+
 .option-item label[for="limit-field"],
 .option-item label[for="jenis-field"] {
     min-width: 50px;
@@ -257,6 +336,19 @@ main {
 
 .select-input {
     width: 96px;
+}
+
+.select-input[multiple] {
+    width: 160px;
+    min-height: 86px;
+    padding: 6px 8px;
+    line-height: 1.4;
+    border-color: #d1d5db;
+    background: #f9fafb;
+}
+
+.select-input[multiple] option {
+    padding: 2px 4px;
 }
 
 .text-input {
@@ -404,6 +496,15 @@ main {
 
 .token-btn:hover {
     background: #c5aa13ff;
+}
+
+.read-archive-btn {
+    background: #8b5cf6;
+    color: white;
+}
+
+.read-archive-btn:hover {
+    background: #7c3aed;
 }
 
 footer {

@@ -73,14 +73,31 @@
                         <label for="end-date-field">Selesai:</label>
                         <input type="text" id="end-date-field" placeholder="DD-MM-YYYY" class="text-input">
                     </div>
+                    <div class="option-item">
+                        <label for="text-search">Pencarian:</label>
+                        <input type="text" id="text-search" class="text-input">
+                    </div>
                 </div>
             </div>
-            
+            <div id="status-bar" class="status-bar">
+                <span id="status-text">Siap Digunakan</span>
+            </div>
             <div id="actions-section" class="actions-section">
+                <div class="option-item">
+                    <label for="text-tag">Tag:</label>
+                    <div id="text-tag" class="multi-select" aria-label="Tag (multi-select)">
+                        <button id="tag-trigger" class="multi-select-trigger" type="button" aria-expanded="false">
+                            <span id="tag-selected" class="multi-select-placeholder">Pilih Tag</span>
+                            <span class="multi-select-caret">▾</span>
+                        </button>
+                        <div id="tag-dropdown" class="multi-select-dropdown hidden" role="listbox" aria-multiselectable="true"></div>
+                    </div>
+                </div>
                 <button id="token-btn" class="action-btn token-btn">Ambil Token</button>
                 <button id="check-id-btn" class="action-btn">Cek Data</button>
                 <button id="archive-btn" class="action-btn archive-btn hidden">Arsipkan</button>
                 <button id="read-btn" class="action-btn read-btn hidden">Tandai Baca</button>
+                <button id="read-archive-btn" class="action-btn read-archive-btn hidden">Baca & Arsipkan</button>
                 <button id="refresh-btn" class="action-btn hidden">Perbarui Laman</button>
             </div>
             </section>
@@ -109,9 +126,6 @@
         </main>
         
         <footer>
-            <div id="status-bar" class="status-bar">
-                <span id="status-text">Siap Digunakan</span>
-            </div>
             <div id="footer-info" class="info">
                 <small>Version <span id="extension-version">-</span></small>
             </div>

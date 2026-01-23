@@ -3,7 +3,9 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 const TARGET_HOST = 'satu.kemenkeu.go.id';
-const SERVICE_BASE_URL = 'https://service.kemenkeu.go.id/nadine-nanas/gateway/grid';
+const BASE_URL = 'https://service.kemenkeu.go.id/nadine-nanas';
+const SERVICE_BASE_URL = `${BASE_URL}/gateway/grid`;
+const TAGS_URL = `${BASE_URL}/gateway/rekam/tagnd?limit=1000`;
 const MANUAL_TOKEN_KEY = 'manualToken';
 const DEFAULT_HEADERS = {
   Accept: 'application/json, text/plain, */*',
@@ -30,6 +32,7 @@ function initializePopup() {
   attachEventListeners();
   setExtensionVersion();
   initializeHeaderTabs();
+  initializeTagSelect();
 
   // Check if current tab is on correct URL
   checkCurrentTab();
@@ -69,6 +72,86 @@ function setExtensionVersion() {
     console.error('Failed to read manifest version:', error);
     versionElement.textContent = '0.0.0';
   }
+}
+
+function initializeTagSelect() {
+  const tagContainer = document.getElementById('text-tag');
+  if (!tagContainer) {
+    return;
+  }
+  const dropdown = document.getElementById('tag-dropdown');
+  const selectedLabel = document.getElementById('tag-selected');
+  if (!dropdown || !selectedLabel) {
+    return;
+  }
+
+  dropdown.innerHTML = '';
+  getTags().then(tags => {
+    dropdown.innerHTML = '';
+    if (!Array.isArray(tags) || tags.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'multi-select-empty';
+      empty.textContent = 'Tag tidak tersedia';
+      dropdown.appendChild(empty);
+      updateTagSelectedLabel();
+      return;
+    }
+
+    tags.forEach(tag => {
+      const option = document.createElement('label');
+      option.className = 'multi-select-option';
+
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = tag.Name;
+      checkbox.addEventListener('change', updateTagSelectedLabel);
+
+      const text = document.createElement('span');
+      text.textContent = tag.Name;
+
+      option.appendChild(checkbox);
+      option.appendChild(text);
+      dropdown.appendChild(option);
+    });
+
+    updateTagSelectedLabel();
+  });
+}
+
+function toggleTagDropdown(forceOpen) {
+  const trigger = document.getElementById('tag-trigger');
+  const dropdown = document.getElementById('tag-dropdown');
+  const container = document.getElementById('text-tag');
+  if (!trigger || !dropdown) {
+    return;
+  }
+  const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : dropdown.classList.contains('hidden');
+  dropdown.classList.toggle('hidden', !shouldOpen);
+  trigger.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+  if (container) {
+    container.classList.toggle('open', shouldOpen);
+  }
+}
+
+function updateTagSelectedLabel() {
+  const selectedLabel = document.getElementById('tag-selected');
+  const dropdown = document.getElementById('tag-dropdown');
+  if (!selectedLabel || !dropdown) {
+    return;
+  }
+
+  const selected = Array.from(dropdown.querySelectorAll('input[type="checkbox"]:checked'))
+    .map(input => input.value)
+    .filter(Boolean);
+
+  if (selected.length === 0) {
+    selectedLabel.textContent = 'Pilih Tag';
+    selectedLabel.classList.add('multi-select-placeholder');
+    return;
+  }
+
+  selectedLabel.textContent = selected.join(', ');
+  selectedLabel.classList.remove('multi-select-placeholder');
 }
 
 // Check current tab URL and show appropriate message
@@ -278,7 +361,8 @@ function getOptions() {
     urgensi: document.getElementById('urgensi-field').value || '',
     latest: document.getElementById('latest-field').value || 'true',
     startDate: (document.getElementById('start-date-field').value || '').trim(),
-    endDate: (document.getElementById('end-date-field').value || '').trim()
+    endDate: (document.getElementById('end-date-field').value || '').trim(),
+    searchText: (document.getElementById('text-search').value || '').trim()
   };
 }
 
@@ -303,6 +387,20 @@ function normalizeDateInput(value) {
   return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
+async function getTags() {
+  const response = await fetch(TAGS_URL, {
+    method: 'GET',
+    headers: {
+      'Authorization': `Bearer ${await resolveToken()}`
+    }
+  });
+  const data = await response.json();
+  if (data && data.Success && Array.isArray(data.Data)) {
+    return data.Data;
+  }
+  return [];
+}
+
 async function getIdsFromPopup(actionRead) {
   const options = getOptions();
   const token = await resolveToken();
@@ -324,7 +422,7 @@ async function getIdsFromPopup(actionRead) {
     "tagNd": "",
     "read": options.status === 'all' ? '' : options.status,
     "urgensi": options.urgensi === 'all' ? '' : options.urgensi,
-    "general": "",
+    "general": options.searchText,
     "startDate": normalizeDateInput(options.startDate),
     "endDate": normalizeDateInput(options.endDate),
     "tenggat": "",
@@ -376,9 +474,16 @@ async function archiveDispositionsFromPopup(data) {
   const url = `${SERVICE_BASE_URL}/Disposisi/Arsipkan`;
   const headers = buildAuthHeaders(token);
 
+  const dropdown = document.getElementById('tag-dropdown');
+  const tags = dropdown
+    ? Array.from(dropdown.querySelectorAll('input[type="checkbox"]:checked'))
+        .map(input => input.value)
+        .filter(Boolean)
+    : [];
+
   const payload = {
     "Alasan": "",
-    "Tags": [],
+    "Tags": tags,
     "Ids": data
   };
 
@@ -501,6 +606,23 @@ function loadSettings() {
 }
 
 function attachEventListeners() {
+  const tagTrigger = document.getElementById('tag-trigger');
+  const tagDropdown = document.getElementById('tag-dropdown');
+  if (tagTrigger && tagDropdown) {
+    tagTrigger.addEventListener('click', function (event) {
+      event.preventDefault();
+      toggleTagDropdown();
+    });
+
+    document.addEventListener('click', function (event) {
+      const container = document.getElementById('text-tag');
+      if (!container || container.contains(event.target)) {
+        return;
+      }
+      toggleTagDropdown(false);
+    });
+  }
+
   // Options event listeners
   document.getElementById('limit-field').addEventListener('change', function (e) {
     saveSetting('limit', parseInt(e.target.value));
@@ -576,7 +698,7 @@ function attachEventListeners() {
   });
 
   document.getElementById('archive-btn').addEventListener('click', async function () {
-    updateStatus('Archiving...');
+    updateStatus('Mengarsipkan...');
     console.log('Archive button clicked');
 
     try {
@@ -586,7 +708,9 @@ function attachEventListeners() {
         const success = await archiveDispositionsFromPopup(ids);
         if (success) {
           updateStatus(`Berhasil mengarsipkan ${ids.length} disposisi/amplop`);
-          // setTimeout(() => chrome.tabs.reload(), 2000);
+          setTimeout(() => {
+            updateStatus('Selesai. Menunggu arahan lanjutan...');
+          }, 1000);
         } else {
           updateStatus('Gagal mengarsipkan disposisi/amplop');
         }
@@ -600,7 +724,7 @@ function attachEventListeners() {
   });
 
   document.getElementById('read-btn').addEventListener('click', async function () {
-    updateStatus('Reading...');
+    updateStatus('Membaca...');
     console.log('Read button clicked');
 
     try {
@@ -610,7 +734,9 @@ function attachEventListeners() {
         const success = await readDispositionsFromPopup(ids);
         if (success) {
           updateStatus(`Berhasil membaca ${ids.length} disposisi/amplop`);
-          // setTimeout(() => chrome.tabs.reload(), 2000);
+          setTimeout(() => {
+            updateStatus('Selesai. Menunggu arahan lanjutan...');
+          }, 1000);
         } else {
           updateStatus('Gagal membaca disposisi/amplop');
         }
@@ -647,19 +773,60 @@ function attachEventListeners() {
       updateStatus('Galat: ' + error.message);
     }
   });
+  
+  document.getElementById('read-archive-btn').addEventListener('click', async function () {
+    updateStatus('Baca dan arsipkan...');
+    console.log('Read and archive button clicked');
+
+    try {
+      const ids = await getIdsFromPopup();
+      if (ids.length > 0) {
+        console.log(`Found ${ids.length} dispositions to read and archive`);
+        updateStatus(`Membaca ${ids.length} disposisi/amplop...`);
+        const success = await readDispositionsFromPopup(ids);
+        if (success) {
+          updateStatus(`Berhasil membaca ${ids.length} disposisi/amplop`);
+          setTimeout(() => {
+            updateStatus(`Mengarsipkan ${ids.length} disposisi/amplop...`);
+          }, 1000);
+          setTimeout(async () => {
+            const success = await archiveDispositionsFromPopup(ids);
+            if (success) {
+              updateStatus(`Berhasil mengarsipkan ${ids.length} disposisi/amplop`);
+              setTimeout(() => {
+                updateStatus('Selesai. Menunggu arahan lanjutan...');
+              }, 1000);
+            }
+          }, 2000);
+        } else {
+          updateStatus('Gagal membaca dan mengarsipkan disposisi/amplop');
+        }
+      } else {
+        updateStatus('Tidak ada data');
+      }
+    } catch (error) {
+      console.error('Read and archive error:', error);
+      updateStatus('Galat: ' + error.message);
+    }
+  });
 }
 
 function toggleActionButtons(hasData) {
   const archiveButton = document.getElementById('archive-btn');
   const readButton = document.getElementById('read-btn');
+  const readArchiveButton = document.getElementById('read-archive-btn');
 
   if (archiveButton) {
     archiveButton.classList.toggle('hidden', !hasData);
   }
 
-  // if (readButton) {
-  //   readButton.classList.toggle('hidden', !hasData);
-  // }
+  if (readButton) {
+    readButton.classList.toggle('hidden', !hasData);
+  }
+
+  if (readArchiveButton) {
+    readArchiveButton.classList.toggle('hidden', !hasData);
+  }
 }
 
 async function getStoredManualToken() {
