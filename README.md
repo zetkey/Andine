@@ -58,13 +58,12 @@ Ekstensi terhubung dengan API internal Kemenkeu:
 
 ## Manajemen Token
 
-Ekstensi otomatis mengekstrak token autentikasi dari:
-- LocalStorage (`token`, `accessToken`)
+Ekstensi otomatis menangkap token autentikasi saat laman melakukan panggilan API (intersepsi `fetch`/`XMLHttpRequest`). Token juga dicari dari:
+- `sessionStorage` (key `__andine_token__` dari intersepsi, atau `0-eperf2`)
+- `localStorage` (`token`, `accessToken`)
 - Cookies
-- Script halaman
-- Window objects
 
-Selain itu tersedia opsi **Manual Token** di halaman konfigurasi.
+Selain itu tersedia opsi **Manual Token** di halaman konfigurasi. Token disimpan di penyimpanan lokal peramban (tidak disinkronkan antar perangkat).
 
 ## Struktur Berkas
 
@@ -73,6 +72,7 @@ Selain itu tersedia opsi **Manual Token** di halaman konfigurasi.
 ├── popup.html          # UI popup
 ├── popup.css           # Styling popup
 ├── popup.js            # Logika popup + API call
+├── content.js          # Intersepsi fetch/XHR untuk token
 ├── background.js       # Background service worker
 ├── icons/              # Ikon ekstensi
 ├── icons/ui/           # Ikon UI (gear/check/trash)
@@ -83,7 +83,6 @@ Selain itu tersedia opsi **Manual Token** di halaman konfigurasi.
 
 ### Debug Console
 - **Popup**: klik kanan popup → Inspect
-- **Content Script**: DevTools pada halaman target
 - **Background**: `chrome://extensions/` → Service worker
 
 ### Fungsi API

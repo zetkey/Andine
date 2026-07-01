@@ -310,6 +310,17 @@ function buildAuthHeaders(token) {
   };
 }
 
+// Token captured by background worker via webRequest
+async function getCapturedToken() {
+  try {
+    const response = await chrome.runtime.sendMessage({ type: 'getCapturedToken' });
+    return response?.token || null;
+  } catch (error) {
+    console.error('Error getting captured token:', error);
+    return null;
+  }
+}
+
 // Token extraction from active tab
 async function getTokenFromPage() {
   try {
@@ -321,39 +332,33 @@ async function getTokenFromPage() {
     // Execute script in the page to get token
     const results = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      func: function () {
-        // Try to get token from sessionStorage key "0-eperf2"
-        const eperfData = sessionStorage.getItem("0-eperf2");
-        if (eperfData) {
-          try {
-            const parsedData = JSON.parse(eperfData);
-            if (parsedData.authzData) {
-              return parsedData.authzData.trim().replace("Bearer ", "");
-            }
-          } catch (error) {
-            console.error("Error parsing sessionStorage data:", error);
-            return null;
-          }
-        }
+	      func: function () {
+	        // Try sessionStorage key "0-eperf2"
+	        var eperfData = sessionStorage.getItem("0-eperf2");
+	        if (eperfData) {
+	          try {
+	            var parsed = JSON.parse(eperfData);
+	            if (parsed.authzData) {
+	              return parsed.authzData.trim().replace("Bearer ", "");
+	            }
+	          } catch(e) {}
+	        }
 
-        // Fallback to localStorage
-        let token =
-          localStorage.getItem("token") || localStorage.getItem("accessToken");
-        if (token) {
-          return token.trim().replace("Bearer ", "");
-        }
+	        // Fallback to localStorage
+	        var token = localStorage.getItem("token") || localStorage.getItem("accessToken");
+	        if (token) return token.trim().replace("Bearer ", "");
 
-        // Fallback to cookies
-        const cookies = document.cookie.split(";");
-        for (const cookie of cookies) {
-          const [name, value] = cookie.trim().split("=");
-          if (name === "token" || name === "accessToken") {
-            return decodeURIComponent(value);
-          }
-        }
+	        // Fallback to cookies
+	        var cookies = document.cookie.split(";");
+	        for (var i = 0; i < cookies.length; i++) {
+	          var parts = cookies[i].trim().split("=");
+	          if (parts[0] === "token" || parts[0] === "accessToken") {
+	            return decodeURIComponent(parts.slice(1).join("="));
+	          }
+	        }
 
-        return null;
-      },
+	        return null;
+	      },
     });
 
     return results[0]?.result;
@@ -613,17 +618,9 @@ function setTokenAvailability(isAvailable, token = "") {
 }
 
 function loadSettings() {
+  // Load general settings from sync storage
   chrome.storage.sync.get(
-    [
-      "limit",
-      "jenis",
-      "status",
-      "urgensi",
-      "latest",
-      "startDate",
-      "endDate",
-      MANUAL_TOKEN_KEY,
-    ],
+    ["limit", "jenis", "status", "urgensi", "latest", "startDate", "endDate"],
     function (result) {
       document.getElementById("limit-field").value = result.limit || 10;
       document.getElementById("jenis-field").value =
@@ -634,13 +631,17 @@ function loadSettings() {
       document.getElementById("start-date-field").value =
         result.startDate || "";
       document.getElementById("end-date-field").value = result.endDate || "";
-      document.getElementById("manual-token-field").value =
-        result[MANUAL_TOKEN_KEY] || "";
-      const hasManualToken = Boolean(result[MANUAL_TOKEN_KEY]);
-      setTokenAvailability(hasManualToken, result[MANUAL_TOKEN_KEY] || "");
-      setTokenSourceLabel(hasManualToken ? "Manual" : "-");
     },
   );
+
+  // Load auth token from local storage (not synced across devices)
+  chrome.storage.local.get([MANUAL_TOKEN_KEY], function (result) {
+    document.getElementById("manual-token-field").value =
+      result[MANUAL_TOKEN_KEY] || "";
+    const hasManualToken = Boolean(result[MANUAL_TOKEN_KEY]);
+    setTokenAvailability(hasManualToken, result[MANUAL_TOKEN_KEY] || "");
+    setTokenSourceLabel(hasManualToken ? "Manual" : "-");
+  });
 }
 
 function attachEventListeners() {
@@ -711,7 +712,9 @@ function attachEventListeners() {
         .getElementById("manual-token-field")
         .value.trim();
       if (tokenValue) {
-        saveSetting(MANUAL_TOKEN_KEY, tokenValue);
+        chrome.storage.local.set({ [MANUAL_TOKEN_KEY]: tokenValue }, function () {
+          console.log("Manual token saved to local storage");
+        });
         setTokenAvailability(true, tokenValue);
         setTokenSourceLabel("Manual");
         updateStatus("Manual token saved");
@@ -724,7 +727,9 @@ function attachEventListeners() {
     .getElementById("clear-token-btn")
     .addEventListener("click", function () {
       document.getElementById("manual-token-field").value = "";
-      saveSetting(MANUAL_TOKEN_KEY, "");
+      chrome.storage.local.remove([MANUAL_TOKEN_KEY], function () {
+        console.log("Manual token removed from local storage");
+      });
       setTokenAvailability(false);
       setTokenSourceLabel("-");
       updateStatus("Manual token cleared");
@@ -739,7 +744,11 @@ function attachEventListeners() {
       console.log("Manual token button clicked");
 
       try {
-        const token = await getTokenFromPage();
+        let token = await getCapturedToken();
+        if (!token) {
+          token = await getTokenFromPage();
+        }
+
         if (token) {
           setTokenAvailability(true, token);
           setTokenSourceLabel("Otomatis");
@@ -902,7 +911,7 @@ function toggleActionButtons(hasData) {
 }
 
 async function getStoredManualToken() {
-  const result = await chrome.storage.sync.get([MANUAL_TOKEN_KEY]);
+  const result = await chrome.storage.local.get([MANUAL_TOKEN_KEY]);
   return result[MANUAL_TOKEN_KEY] || "";
 }
 
@@ -913,6 +922,11 @@ async function getTokenWithSource() {
       token: manualToken.trim().replace("Bearer ", ""),
       source: "Manual",
     };
+  }
+
+  const captured = await getCapturedToken();
+  if (captured) {
+    return { token: captured, source: "Otomatis" };
   }
 
   const autoToken = await getTokenFromPage();
@@ -928,6 +942,8 @@ async function resolveToken() {
   if (manualToken) {
     return manualToken.trim().replace("Bearer ", "");
   }
+  const captured = await getCapturedToken();
+  if (captured) return captured;
   return getTokenFromPage();
 }
 

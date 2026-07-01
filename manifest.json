@@ -7,10 +7,12 @@
     "activeTab",
     "storage",
     "scripting",
-    "tabs"
+    "tabs",
+    "webRequest"
   ],
   "host_permissions": [
-    "https://satu.kemenkeu.go.id/nadine*/mejaku*"
+    "https://satu.kemenkeu.go.id/nadine*/mejaku*",
+    "https://service.kemenkeu.go.id/*"
   ],
   "background": {
     "service_worker": "background.js"
