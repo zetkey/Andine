@@ -14,124 +14,136 @@
                 <img class="icon" src="icons/ui/gear.svg" alt="" />
             </button>
         </header>
-        
+
         <main>
             <section id="main-page" class="page-section">
-            <div class="status-row">
-                <div id="auth-section" class="status-section">
-                    <h3>Status Token</h3>
-                    <div class="status-indicator">
-                        <span id="status-token">Tidak Ditemukan</span>
-                        <span id="token-source" class="token-source">Sumber: -</span>
-                    </div>
-                </div>
+            <!-- Token bar -->
+            <div class="token-bar">
+                <span class="token-dot" id="token-dot"></span>
+                <span id="status-token" class="token-label">Tidak Ditemukan</span>
+                <span id="token-source" class="token-source">Sumber: -</span>
             </div>
-            
-            <div id="options-section" class="features-section">
-                <h3>Options</h3>
-                <div class="options-list">
-                    <div class="option-item">
-                        <label for="limit-field">Jumlah:</label>
-                        <input type="number" id="limit-field" min="1" max="1000" value="10" class="number-input">
+
+            <!-- Options: collapsible -->
+            <details id="options-section" class="options-details" open>
+                <summary class="options-summary">
+                    <span>Filter</span>
+                    <span class="options-summary-hint" id="filter-summary-hint"></span>
+                </summary>
+                <div class="options-grid">
+                    <div class="opt-row">
+                        <label for="limit-field">Jumlah</label>
+                        <input type="number" id="limit-field" min="1" max="1000" value="10" class="num-inp">
                     </div>
-                    <div class="option-item">
-                        <label for="jenis-field">Jenis:</label>
-                        <select id="jenis-field" class="select-input">
+                    <div class="opt-row">
+                        <label for="jenis-field">Jenis</label>
+                        <select id="jenis-field" class="sel-inp">
                             <option value="disposisi" selected>Disposisi</option>
                             <option value="amplop">Amplop</option>
                         </select>
                     </div>
-                    <div class="option-item">
-                        <label for="status-field">Status:</label>
-                        <select id="status-field" class="select-input">
+                    <div class="opt-row">
+                        <label for="status-field">Status</label>
+                        <select id="status-field" class="sel-inp">
                             <option value="all" selected>Semua</option>
                             <option value="read;">Sudah Dibaca</option>
                             <option value="unread;">Belum Dibaca</option>
                         </select>
                     </div>
-                    <div class="option-item">
-                        <label for="urgensi-field">Urgensi:</label>
-                        <select id="urgensi-field" class="select-input">
+                    <div class="opt-row">
+                        <label for="urgensi-field">Urgensi</label>
+                        <select id="urgensi-field" class="sel-inp">
                             <option value="all" selected>Semua</option>
                             <option value="biasa">Biasa</option>
                             <option value="segera">Segera</option>
                             <option value="sangat segera">Sangat Segera</option>
                         </select>
                     </div>
-                    <div class="option-item">
-                        <label for="latest-field">Urutan proses:</label>
-                        <select id="latest-field" class="select-input">
+                    <div class="opt-row">
+                        <label for="latest-field">Urutan</label>
+                        <select id="latest-field" class="sel-inp">
                             <option value="true" selected>Terbaru</option>
                             <option value="false">Terdahulu</option>
                         </select>
                     </div>
-                    <div class="option-item">
-                        <label for="start-date-field">Mulai:</label>
-                        <input type="text" id="start-date-field" placeholder="DD-MM-YYYY" class="text-input">
+                    <div class="opt-row">
+                        <label for="start-date-field">Mulai</label>
+                        <input type="text" id="start-date-field" placeholder="DD-MM-YYYY" class="txt-inp">
                     </div>
-                    <div class="option-item">
-                        <label for="end-date-field">Selesai:</label>
-                        <input type="text" id="end-date-field" placeholder="DD-MM-YYYY" class="text-input">
+                    <div class="opt-row">
+                        <label for="end-date-field">Selesai</label>
+                        <input type="text" id="end-date-field" placeholder="DD-MM-YYYY" class="txt-inp">
                     </div>
-                    <div class="option-item">
-                        <label for="text-search">Pencarian:</label>
-                        <input type="text" id="text-search" class="text-input">
+                    <div class="opt-row opt-row-full">
+                        <label for="text-search">Pencarian</label>
+                        <input type="text" id="text-search" class="txt-inp" placeholder="Kata kunci...">
+                    </div>
+                    <div class="opt-row opt-row-full">
+                        <label for="text-tag">Tag</label>
+                        <div id="text-tag" class="multi-select" aria-label="Tag (multi-select)">
+                            <button id="tag-trigger" class="multi-select-trigger" type="button" aria-expanded="false">
+                                <span id="tag-selected" class="multi-select-placeholder">Pilih Tag</span>
+                                <span class="multi-select-caret">&#9662;</span>
+                            </button>
+                            <div id="tag-dropdown" class="multi-select-dropdown hidden" role="listbox" aria-multiselectable="true"></div>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </details>
+
+            <!-- Status bar -->
             <div id="status-bar" class="status-bar">
                 <span id="status-text">Siap Digunakan</span>
             </div>
-            <div id="actions-section" class="actions-section">
-                <div class="option-item">
-                    <label for="text-tag">Tag:</label>
-                    <div id="text-tag" class="multi-select" aria-label="Tag (multi-select)">
-                        <button id="tag-trigger" class="multi-select-trigger" type="button" aria-expanded="false">
-                            <span id="tag-selected" class="multi-select-placeholder">Pilih Tag</span>
-                            <span class="multi-select-caret">▾</span>
-                        </button>
-                        <div id="tag-dropdown" class="multi-select-dropdown hidden" role="listbox" aria-multiselectable="true"></div>
-                    </div>
+
+            <!-- Cek Data button -->
+            <button id="check-id-btn" class="action-btn check-btn">Cek Data</button>
+
+            <!-- Data list -->
+            <div id="data-list-section" class="data-list-section hidden">
+                <div class="data-list-toolbar">
+                    <label class="select-all-label">
+                        <input type="checkbox" id="select-all">
+                        <span>Pilih Semua</span>
+                    </label>
+                    <span id="selected-count" class="selected-count"></span>
                 </div>
+                <div id="data-list" class="data-list"></div>
+            </div>
+
+            <!-- Actions -->
+            <div id="actions-section" class="actions-section">
                 <button id="token-btn" class="action-btn token-btn">Ambil Token</button>
-                <button id="check-id-btn" class="action-btn">Cek Data</button>
                 <button id="archive-btn" class="action-btn archive-btn hidden">Arsipkan</button>
                 <button id="read-btn" class="action-btn read-btn hidden">Tandai Baca</button>
                 <button id="read-archive-btn" class="action-btn read-archive-btn hidden">Baca & Arsipkan</button>
                 <button id="refresh-btn" class="action-btn hidden">Perbarui Laman</button>
             </div>
             </section>
+
+            <!-- Config page -->
             <section id="config-page" class="page-section hidden">
-                <div class="features-section">
-                    <h3>Konfigurasi</h3>
-                    <div class="options-list">
-                        <div class="config-card">
-                            <label for="manual-token-field">Manual Token</label>
-                            <div class="config-token-row">
-                                <textarea id="manual-token-field" placeholder="Paste token" class="text-input token-textarea" rows="3"></textarea>
-                                <div class="config-token-actions">
-                                    <button id="save-token-btn" class="inline-btn" title="Gunakan Token" aria-label="Gunakan Token">
-                                        <img class="icon" src="icons/ui/check.svg" alt="" />
-                                    </button>
-                                    <button id="clear-token-btn" class="inline-btn secondary" title="Bersihkan" aria-label="Bersihkan">
-                                        <img class="icon" src="icons/ui/trash.svg" alt="" />
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
+                <div class="config-card">
+                    <label for="manual-token-field">Manual Token</label>
+                    <textarea id="manual-token-field" placeholder="Paste token di sini..." class="token-textarea" rows="3"></textarea>
+                    <div class="config-token-actions">
+                        <button id="save-token-btn" class="inline-btn" title="Simpan Token" aria-label="Simpan Token">
+                            <img class="icon" src="icons/ui/check.svg" alt="" />
+                        </button>
+                        <button id="clear-token-btn" class="inline-btn secondary" title="Hapus Token" aria-label="Hapus Token">
+                            <img class="icon" src="icons/ui/trash.svg" alt="" />
+                        </button>
                     </div>
                 </div>
                 <button id="exit-config-btn" class="action-btn ghost-btn" type="button">Kembali</button>
             </section>
         </main>
-        
+
         <footer>
-            <div id="footer-info" class="info">
-                <small>Version <span id="extension-version">-</span></small>
-            </div>
+            <small>v<span id="extension-version">-</span></small>
         </footer>
     </div>
-    
+
     <script src="popup.js"></script>
 </body>
 </html>

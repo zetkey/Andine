@@ -7,6 +7,7 @@ const BASE_URL = "https://service.kemenkeu.go.id/nadine-nanas";
 const SERVICE_BASE_URL = `${BASE_URL}/gateway/grid`;
 const TAGS_URL = `${BASE_URL}/gateway/rekam/tagnd?limit=1000`;
 const MANUAL_TOKEN_KEY = "manualToken";
+let currentData = [];
 const DEFAULT_HEADERS = {
   Accept: "application/json, text/plain, */*",
   "Accept-Language": "en-US,en;q=0.9,id;q=0.8",
@@ -195,18 +196,10 @@ async function checkCurrentTab() {
 
 // Hide all feature sections and buttons
 function hideAll() {
-  const elements = [
-    "status-section", // Extension Status section
-    "auth-section", // Auth Status section
-    "options-section", // Options section
-    "actions-section", // Action buttons section
-  ];
-
-  elements.forEach((id) => {
-    const element = document.getElementById(id);
-    if (element) {
-      element.style.display = "none";
-    }
+  const ids = ["options-section", "actions-section", "data-list-section", "status-bar"];
+  ids.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
   });
 }
 
@@ -403,6 +396,143 @@ function normalizeDateInput(value) {
   return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
+// ── Data list rendering ──
+
+function renderDataList(items) {
+  const section = document.getElementById("data-list-section");
+  const list = document.getElementById("data-list");
+  const selectAll = document.getElementById("select-all");
+  if (!section || !list) return;
+
+  currentData = items;
+
+  if (!items || items.length === 0) {
+    list.innerHTML = '<div class="data-list-empty">Tidak ada data. Coba ubah filter atau cek token.</div>';
+    section.classList.remove("hidden");
+    selectAll.checked = false;
+    updateSelectedCount();
+    return;
+  }
+
+  selectAll.checked = true;
+  list.innerHTML = items.map((item, idx) => {
+    const urgensiLabel = (item.Urgensi || "").toLowerCase();
+    let urgensiBadge = "";
+    if (urgensiLabel.includes("sangat") || urgensiLabel.includes("segera") && urgensiLabel.includes("sangat")) {
+      urgensiBadge = '<span class="badge badge-urgent">Sangat Segera</span>';
+    } else if (urgensiLabel.includes("segera")) {
+      urgensiBadge = '<span class="badge badge-high">Segera</span>';
+    } else if (urgensiLabel.includes("biasa")) {
+      urgensiBadge = '<span class="badge badge-normal">Biasa</span>';
+    }
+
+    const readBadge = item.IsRead
+      ? '<span class="badge badge-read">Sudah Baca</span>'
+      : '<span class="badge badge-unread">Belum Baca</span>';
+
+    const dateStr = item.Tanggal ? formatDate(item.Tanggal) : "";
+
+    return `
+      <label class="data-item selected" data-index="${idx}">
+        <input type="checkbox" class="data-checkbox" data-index="${idx}" checked>
+        <div class="data-item-body">
+          <div class="data-item-title">${escapeHtml(item.Perihal)}</div>
+          <div class="data-item-meta">
+            ${dateStr ? `<span class="data-item-date">${dateStr}</span>` : ""}
+            ${urgensiBadge}
+            ${readBadge}
+          </div>
+        </div>
+      </label>
+    `;
+  }).join("");
+
+  // Attach checkbox listeners
+  list.querySelectorAll(".data-checkbox").forEach(cb => {
+    cb.addEventListener("change", function () {
+      const row = this.closest(".data-item");
+      if (row) row.classList.toggle("selected", this.checked);
+      updateSelectedCount();
+      updateSelectAllCheckbox();
+    });
+  });
+
+  // Click on row toggles checkbox
+  list.querySelectorAll(".data-item").forEach(row => {
+    row.addEventListener("click", function (e) {
+      if (e.target.tagName === "INPUT") return; // let checkbox handle itself
+      const cb = this.querySelector(".data-checkbox");
+      if (cb) {
+        cb.checked = !cb.checked;
+        this.classList.toggle("selected", cb.checked);
+        updateSelectedCount();
+        updateSelectAllCheckbox();
+      }
+    });
+  });
+
+  section.classList.remove("hidden");
+  updateSelectedCount();
+}
+
+function getSelectedItems() {
+  const checkboxes = document.querySelectorAll("#data-list .data-checkbox:checked");
+  return Array.from(checkboxes).map(cb => {
+    const idx = parseInt(cb.dataset.index);
+    return currentData[idx];
+  }).filter(Boolean);
+}
+
+function updateSelectedCount() {
+  const countEl = document.getElementById("selected-count");
+  const checkboxes = document.querySelectorAll("#data-list .data-checkbox");
+  const checked = document.querySelectorAll("#data-list .data-checkbox:checked");
+  if (countEl) {
+    countEl.textContent = `${checked.length}/${checkboxes.length} dipilih`;
+  }
+}
+
+function updateSelectAllCheckbox() {
+  const selectAll = document.getElementById("select-all");
+  const checkboxes = document.querySelectorAll("#data-list .data-checkbox");
+  const checked = document.querySelectorAll("#data-list .data-checkbox:checked");
+  if (selectAll) {
+    selectAll.checked = checkboxes.length > 0 && checked.length === checkboxes.length;
+  }
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return "";
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    const day = String(d.getDate()).padStart(2, "0");
+    const month = String(d.getMonth() + 1).padStart(2, "0");
+    const year = d.getFullYear();
+    return `${day}/${month}/${year}`;
+  } catch(e) {
+    return dateStr;
+  }
+}
+
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function clearDataList() {
+  const section = document.getElementById("data-list-section");
+  const list = document.getElementById("data-list");
+  const selectAll = document.getElementById("select-all");
+  if (section) section.classList.add("hidden");
+  if (list) list.innerHTML = "";
+  if (selectAll) selectAll.checked = false;
+  currentData = [];
+}
+
+// ── API helpers ──
+
 async function getTags() {
   const response = await fetch(TAGS_URL, {
     method: "GET",
@@ -474,6 +604,14 @@ async function getIdsFromPopup(actionRead) {
       const mappedData = sourceData.map((item) => ({
         NdId: item["NdId"],
         Id: item["Id"],
+        Perihal: item["Perihal"] || "(tanpa perihal)",
+        Tanggal: item["Tanggal"] || item["CreatedAt"] || "",
+        Urgensi: item["Urgensi"] || item["urgensi"] || "",
+        IsRead: item["IsRead"] || item["isRead"] || item["Read"] || false,
+        Status: item["Status"] || "",
+        NoNd: item["NoNd"] || "",
+        UnitPengirim: item["UnitPengirim"] || "",
+        Type: item["Type"] || "",
       }));
       return mappedData;
     } else {
@@ -485,13 +623,13 @@ async function getIdsFromPopup(actionRead) {
   }
 }
 
-async function archiveDispositionsFromPopup(data) {
+async function archiveDispositionsFromPopup(data, jenis) {
   const token = await resolveToken();
   if (!token) {
     throw new Error("No authentication token found");
   }
 
-  const url = `${SERVICE_BASE_URL}/Disposisi/Arsipkan`;
+  const url = `${SERVICE_BASE_URL}/${jenis === "AmplopDisposisi" ? "Disposisi" : "AmplopNaskah"}/Arsipkan`;
   const headers = buildAuthHeaders(token);
 
   const dropdown = document.getElementById("tag-dropdown");
@@ -601,11 +739,13 @@ function updateTokenStatus(message) {
 
 function setTokenAvailability(isAvailable, token = "") {
   const statusToken = document.getElementById("status-token");
-  if (!statusToken) {
-    return;
-  }
+  const tokenDot = document.getElementById("token-dot");
+  if (!statusToken) return;
 
   statusToken.textContent = isAvailable ? "Tersedia" : "Tidak tersedia";
+  if (tokenDot) {
+    tokenDot.classList.toggle("ok", isAvailable);
+  }
 
   if (isAvailable && token) {
     const tokenSuffix = token.slice(-8);
@@ -769,26 +909,29 @@ function attachEventListeners() {
   document
     .getElementById("archive-btn")
     .addEventListener("click", async function () {
-      updateStatus("Mengarsipkan...");
+      const selected = getSelectedItems();
+      if (selected.length === 0) {
+        updateStatus("Pilih data dulu");
+        return;
+      }
+
+      updateStatus(`Mengarsipkan ${selected.length}...`);
       console.log("Archive button clicked");
 
       try {
-        const ids = await getIdsFromPopup();
-        if (ids.length > 0) {
-          console.log(`Found ${ids.length} dispositions to archive`);
-          const success = await archiveDispositionsFromPopup(ids);
-          if (success) {
-            updateStatus(
-              `Berhasil mengarsipkan ${ids.length} disposisi/amplop`,
-            );
-            setTimeout(() => {
-              updateStatus("Selesai. Menunggu arahan lanjutan...");
-            }, 1000);
-          } else {
-            updateStatus("Gagal mengarsipkan disposisi/amplop");
-          }
+        const ids = selected.map(s => ({ NdId: s.NdId, Id: s.Id }));
+        const jenis = selected[0].Type;
+        const success = await archiveDispositionsFromPopup(ids, jenis);
+        // const success = false;
+        if (success) {
+          updateStatus(`Berhasil mengarsipkan ${ids.length} disposisi/amplop`);
+          // Remove archived items from list
+          const archivedIndices = new Set(selected.map(s => currentData.indexOf(s)));
+          currentData = currentData.filter((_, i) => !archivedIndices.has(i));
+          renderDataList(currentData);
+          toggleActionButtons(currentData.length > 0);
         } else {
-          updateStatus("Tidak ada data");
+          updateStatus("Gagal mengarsipkan disposisi/amplop");
         }
       } catch (error) {
         console.error("Archive error:", error);
@@ -799,30 +942,40 @@ function attachEventListeners() {
   document
     .getElementById("read-btn")
     .addEventListener("click", async function () {
-      updateStatus("Membaca...");
+      const selected = getSelectedItems();
+      if (selected.length === 0) {
+        updateStatus("Pilih data dulu");
+        return;
+      }
+
+      updateStatus(`Membaca ${selected.length}...`);
       console.log("Read button clicked");
 
       try {
-        const ids = await getIdsFromPopup();
-        if (ids.length > 0) {
-          console.log(`Found ${ids.length} dispositions to read`);
-          const success = await readDispositionsFromPopup(ids);
-          if (success) {
-            updateStatus(`Berhasil membaca ${ids.length} disposisi/amplop`);
-            setTimeout(() => {
-              updateStatus("Selesai. Menunggu arahan lanjutan...");
-            }, 1000);
-          } else {
-            updateStatus("Gagal membaca disposisi/amplop");
-          }
+        const ids = selected.map(s => ({ NdId: s.NdId, Id: s.Id }));
+        const success = await readDispositionsFromPopup(ids);
+        if (success) {
+          updateStatus(`Berhasil membaca ${ids.length} disposisi/amplop`);
         } else {
-          updateStatus("Tidak ada data");
+          updateStatus("Gagal membaca disposisi/amplop");
         }
       } catch (error) {
         console.error("Read error:", error);
         updateStatus("Galat: " + error.message);
       }
     });
+
+  // Select all / deselect all
+  document.getElementById("select-all").addEventListener("change", function () {
+    const checkboxes = document.querySelectorAll("#data-list .data-checkbox");
+    checkboxes.forEach(cb => {
+      cb.checked = this.checked;
+      const row = cb.closest(".data-item");
+      if (row) row.classList.toggle("selected", this.checked);
+    });
+    updateSelectedCount();
+    toggleActionButtons(currentData.length > 0);
+  });
 
   document.getElementById("refresh-btn").addEventListener("click", function () {
     chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
@@ -837,11 +990,11 @@ function attachEventListeners() {
       console.log("Check id button clicked");
 
       try {
-        const ids = await getIdsFromPopup();
-        toggleActionButtons(ids.length > 0);
-        if (ids.length > 0) {
-          console.log(`Found ${ids.length} dispositions to read`);
-          updateStatus(`Terdapat ${ids.length} disposisi/amplop`);
+        const items = await getIdsFromPopup();
+        renderDataList(items);
+        toggleActionButtons(items.length > 0);
+        if (items.length > 0) {
+          updateStatus(`Terdapat ${items.length} disposisi/amplop`);
         } else {
           updateStatus("Tidak ada data");
         }
@@ -854,36 +1007,34 @@ function attachEventListeners() {
   document
     .getElementById("read-archive-btn")
     .addEventListener("click", async function () {
-      updateStatus("Baca dan arsipkan...");
+      const selected = getSelectedItems();
+      if (selected.length === 0) {
+        updateStatus("Pilih data dulu");
+        return;
+      }
+
+      updateStatus(`Baca & arsip ${selected.length}...`);
       console.log("Read and archive button clicked");
 
       try {
-        const ids = await getIdsFromPopup();
-        if (ids.length > 0) {
-          console.log(`Found ${ids.length} dispositions to read and archive`);
-          updateStatus(`Membaca ${ids.length} disposisi/amplop...`);
-          const success = await readDispositionsFromPopup(ids);
-          if (success) {
-            updateStatus(`Berhasil membaca ${ids.length} disposisi/amplop`);
-            setTimeout(() => {
-              updateStatus(`Mengarsipkan ${ids.length} disposisi/amplop...`);
-            }, 1000);
-            setTimeout(async () => {
-              const success = await archiveDispositionsFromPopup(ids);
-              if (success) {
-                updateStatus(
-                  `Berhasil mengarsipkan ${ids.length} disposisi/amplop`,
-                );
-                setTimeout(() => {
-                  updateStatus("Selesai. Menunggu arahan lanjutan...");
-                }, 1000);
-              }
-            }, 2000);
+        const ids = selected.map(s => ({ NdId: s.NdId, Id: s.Id }));
+        const jenis = selected[0].Type;
+        const readOk = await readDispositionsFromPopup(ids);
+        if (readOk) {
+          updateStatus(`Dibaca. Mengarsipkan...`);
+          const archiveOk = await archiveDispositionsFromPopup(ids, jenis);
+          if (archiveOk) {
+            updateStatus(`Berhasil baca & arsip ${ids.length}`);
+            // Remove archived items
+            const doneIndices = new Set(selected.map(s => currentData.indexOf(s)));
+            currentData = currentData.filter((_, i) => !doneIndices.has(i));
+            renderDataList(currentData);
+            toggleActionButtons(currentData.length > 0);
           } else {
-            updateStatus("Gagal membaca dan mengarsipkan disposisi/amplop");
+            updateStatus("Gagal mengarsipkan");
           }
         } else {
-          updateStatus("Tidak ada data");
+          updateStatus("Gagal membaca");
         }
       } catch (error) {
         console.error("Read and archive error:", error);
@@ -897,16 +1048,21 @@ function toggleActionButtons(hasData) {
   const readButton = document.getElementById("read-btn");
   const readArchiveButton = document.getElementById("read-archive-btn");
 
-  if (archiveButton) {
-    archiveButton.classList.toggle("hidden", !hasData);
-  }
+  if (archiveButton) archiveButton.classList.toggle("hidden", !hasData);
+  if (readButton) readButton.classList.toggle("hidden", !hasData);
+  if (readArchiveButton) readArchiveButton.classList.toggle("hidden", !hasData);
 
-  if (readButton) {
-    readButton.classList.toggle("hidden", !hasData);
+  // Update button text with count
+  const selected = getSelectedItems();
+  const count = selected.length || (hasData ? currentData.length : 0);
+  if (archiveButton && !archiveButton.classList.contains("hidden")) {
+    archiveButton.textContent = `Arsipkan (${count})`;
   }
-
-  if (readArchiveButton) {
-    readArchiveButton.classList.toggle("hidden", !hasData);
+  if (readButton && !readButton.classList.contains("hidden")) {
+    readButton.textContent = `Tandai Baca (${count})`;
+  }
+  if (readArchiveButton && !readArchiveButton.classList.contains("hidden")) {
+    readArchiveButton.textContent = `Baca & Arsip (${count})`;
   }
 }
 
